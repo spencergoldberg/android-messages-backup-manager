@@ -5,7 +5,10 @@ from __future__ import annotations
 import base64
 import json
 import os
+import sys
 from pathlib import Path
+
+import pytest
 
 from android_messages_backup_manager import upstream_bridge
 from android_messages_backup_manager.extractor import (
@@ -57,9 +60,10 @@ def test_sanitize_and_sniff():
 def test_upstream_submodule_bridge_available():
     repo = upstream_bridge.find_upstream_repo()
     assert repo is not None, "Expected vendor/SMS-backup-and-restore-extractor submodule to be initialized"
-    mod = upstream_bridge.load_upstream_module("mms_media_extractor")
-    assert mod is not None
-    assert hasattr(mod, "reconstruct_mms_media")
+    if sys.version_info >= (3, 12):
+        mod = upstream_bridge.load_upstream_module("mms_media_extractor")
+        assert mod is not None
+        assert hasattr(mod, "reconstruct_mms_media")
 
 
 def test_full_extraction_on_synthetic_sample(tmp_path: Path):
@@ -138,6 +142,10 @@ def test_rcs_and_qcelp_minimal(tmp_path: Path):
     assert len(rcs_files) == 1
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 12),
+    reason="Upstream SMS-backup-and-restore-extractor uses Python 3.12+ f-string syntax",
+)
 def test_upstream_media_only_cli_delegation(tmp_path: Path):
     from android_messages_backup_manager.cli import main as cli_main
 

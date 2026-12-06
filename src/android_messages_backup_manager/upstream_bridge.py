@@ -98,12 +98,27 @@ def load_upstream_module(module_name: str, explicit_path: Optional[str] = None) 
         return None
     mod = importlib.util.module_from_spec(spec)
     sys.modules[full_name] = mod
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except SyntaxError:
+        sys.modules.pop(full_name, None)
+        return None
     return mod
 
 
 def require_upstream_module(module_name: str, explicit_path: Optional[str] = None) -> ModuleType:
     """Load an upstream module or raise a helpful RuntimeError explaining how to initialize the submodule."""
+    repo = find_upstream_repo(explicit_path)
+    if repo is not None and sys.version_info < (3, 12):
+        mod = load_upstream_module(module_name, explicit_path)
+        if mod is not None:
+            return mod
+        raise RuntimeError(
+            f"Upstream SMS-backup-and-restore-extractor module '{module_name}' requires Python 3.12+ "
+            f"(current interpreter is Python {sys.version_info.major}.{sys.version_info.minor}).\n"
+            f"Either upgrade to Python 3.12+, or run standard conversation extraction (`ambm extract`) "
+            f"which supports Python 3.10+."
+        )
     mod = load_upstream_module(module_name, explicit_path)
     if mod is None:
         raise RuntimeError(
