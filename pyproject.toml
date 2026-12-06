@@ -1,0 +1,90 @@
+[build-system]
+requires = ["setuptools>=77.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "android-messages-backup-manager"
+version = "0.1.0"
+description = "Cross-platform CLI and visual archive manager for Android SMS, MMS, and RCS backups created by SMS Backup & Restore."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+keywords = [
+    "android",
+    "sms",
+    "mms",
+    "rcs",
+    "backup",
+    "archive",
+    "sqlite",
+    "fts5",
+    "exif",
+    "sms-backup-and-restore",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Communications",
+    "Topic :: System :: Archiving :: Backup",
+]
+dependencies = [
+    "lxml>=5.0.0",
+    "tzdata>=2024.1; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+media = [
+    "Pillow>=10.0.0",
+    "pillow-heif>=0.16.0",
+    "piexif>=1.1.3",
+]
+ai = [
+    "Pillow>=10.0.0",
+    "pillow-heif>=0.16.0",
+    "piexif>=1.1.3",
+    "ultralytics>=8.2.0",
+    "onnxruntime>=1.17.0",
+]
+full = [
+    "android-messages-backup-manager[ai]",
+]
+dev = [
+    "pytest>=8.0.0",
+    "Pillow>=10.0.0",
+    "piexif>=1.1.3",
+]
+
+[project.urls]
+Homepage = "https://github.com/spencergoldberg/android-messages-backup-manager"
+Repository = "https://github.com/spencergoldberg/android-messages-backup-manager"
+Issues = "https://github.com/spencergoldberg/android-messages-backup-manager/issues"
+"Upstream Extractor" = "https://github.com/raleighlittles/SMS-backup-and-restore-extractor"
+"SMS Backup & Restore App" = "https://play.google.com/store/apps/details?id=com.riteshsahu.SMSBackupRestore&hl=en_US&pli=1"
+
+[project.scripts]
+ambm = "android_messages_backup_manager.cli:main"
+android-messages-backup-manager = "android_messages_backup_manager.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+android_messages_backup_manager = ["static/sms_viewer/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
