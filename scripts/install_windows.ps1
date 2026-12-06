@@ -39,14 +39,6 @@ if ($PyOk.Trim() -ne "1") {
     exit 1
 }
 
-$SubmoduleCheck = Join-Path $RepoRoot "vendor\SMS-backup-and-restore-extractor\src\mms_media_extractor.py"
-if ((Test-Path (Join-Path $RepoRoot ".gitmodules")) -and -not (Test-Path $SubmoduleCheck)) {
-    if (Get-Command git -ErrorAction SilentlyContinue) {
-        Write-Host "Initializing upstream SMS-backup-and-restore-extractor submodule..."
-        git submodule update --init --recursive
-    }
-}
-
 $VenvDir = Join-Path $RepoRoot ".venv"
 Write-Host "Creating virtual environment in $VenvDir ..."
 Invoke-Py @("-m", "venv", $VenvDir)

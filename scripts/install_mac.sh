@@ -34,13 +34,6 @@ if [ "$PY_OK" != "1" ]; then
   exit 1
 fi
 
-if [ -f ".gitmodules" ] && [ ! -f "vendor/SMS-backup-and-restore-extractor/src/mms_media_extractor.py" ]; then
-  if command -v git >/dev/null 2>&1; then
-    echo "Initializing upstream SMS-backup-and-restore-extractor submodule..."
-    git submodule update --init --recursive || true
-  fi
-fi
-
 echo "Creating virtual environment in $REPO_ROOT/.venv ..."
 python3 -m venv "$REPO_ROOT/.venv"
 "$REPO_ROOT/.venv/bin/python" -m pip install --upgrade pip

@@ -1,3 +1,0 @@
-[submodule "vendor/SMS-backup-and-restore-extractor"]
-	path = vendor/SMS-backup-and-restore-extractor
-	url = https://github.com/raleighlittles/SMS-backup-and-restore-extractor.git

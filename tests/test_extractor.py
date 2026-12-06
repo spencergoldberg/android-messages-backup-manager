@@ -1,16 +1,13 @@
-"""Tests for streaming SMS/MMS/RCS extraction and upstream submodule bridge using synthetic data."""
+"""Tests for streaming SMS/MMS/RCS extraction using synthetic data."""
 
 from __future__ import annotations
 
 import base64
 import json
 import os
-import sys
 from pathlib import Path
 
-import pytest
-
-from android_messages_backup_manager import upstream_bridge
+from android_messages_backup_manager.cli import main as cli_main
 from android_messages_backup_manager.extractor import (
     extract_conversations_and_media,
     normalize_single_address,
@@ -55,15 +52,6 @@ def test_sanitize_and_sniff():
     assert sniff_extension(PDF_BYTES, "application", "pdf") == "pdf"
     assert sniff_extension(MP4_BYTES, "video", "*") == "mp4"
     assert sniff_extension(AMR_BYTES, "audio", "*") == "amr"
-
-
-def test_upstream_submodule_bridge_available():
-    repo = upstream_bridge.find_upstream_repo()
-    assert repo is not None, "Expected vendor/SMS-backup-and-restore-extractor submodule to be initialized"
-    if sys.version_info >= (3, 12):
-        mod = upstream_bridge.load_upstream_module("mms_media_extractor")
-        assert mod is not None
-        assert hasattr(mod, "reconstruct_mms_media")
 
 
 def test_full_extraction_on_synthetic_sample(tmp_path: Path):
@@ -142,21 +130,16 @@ def test_rcs_and_qcelp_minimal(tmp_path: Path):
     assert len(rcs_files) == 1
 
 
-@pytest.mark.skipif(
-    sys.version_info < (3, 12),
-    reason="Upstream SMS-backup-and-restore-extractor uses Python 3.12+ f-string syntax",
-)
-def test_upstream_media_only_cli_delegation(tmp_path: Path):
-    from android_messages_backup_manager.cli import main as cli_main
-
-    in_dir = tmp_path / "in"
-    in_dir.mkdir()
-    xml_path = in_dir / "sms-sample.xml"
+def test_native_media_only_cli(tmp_path: Path):
+    xml_path = tmp_path / "sms-sample.xml"
     generate_sample_xml(str(xml_path))
     out_dir = tmp_path / "media_only_out"
 
     rc = cli_main(["extract", "-i", str(xml_path), "-o", str(out_dir), "--media-only"])
     assert rc == 0
-    extracted_files = os.listdir(out_dir)
-    assert len(extracted_files) >= 5
+    assert (out_dir / "media").is_dir()
+    assert len(os.listdir(out_dir / "media")) == 9
+    assert not (out_dir / "index.html").exists()
+    assert not (out_dir / "conversations").exists()
+    assert (out_dir / "summary.json").is_file()
 

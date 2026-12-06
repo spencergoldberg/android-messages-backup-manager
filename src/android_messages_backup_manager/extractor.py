@@ -2,9 +2,7 @@
 Single-pass streaming extractor for SMS Backup & Restore XML archives.
 
 Extracts SMS, MMS, and Google Messages RCS conversations into per-conversation
-HTML and Markdown transcripts along with hash-deduplicated MMS media files,
-built on top of the conventions of:
-https://github.com/raleighlittles/SMS-backup-and-restore-extractor
+HTML and Markdown transcripts along with hash-deduplicated MMS media files.
 """
 
 from __future__ import annotations
@@ -29,41 +27,61 @@ from urllib.parse import quote
 
 import lxml.etree
 
-from android_messages_backup_manager import upstream_bridge
+CONTENT_TYPES: Set[str] = {"image", "video", "audio", "application"}
 
-(
-    CONTENT_TYPES,
-    _BASE_IMAGE_SUBTYPES,
-    _BASE_VIDEO_SUBTYPES,
-    _BASE_AUDIO_SUBTYPES,
-    _BASE_APPLICATION_SUBTYPES,
-) = upstream_bridge.get_base_mime_sets()
+IMAGE_SUBTYPES: Set[str] = {
+    "avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "pjpeg", "png",
+    "svg+xml", "tiff", "webp", "x-icon", "x-ms-bmp", "*",
+}
+VIDEO_SUBTYPES: Set[str] = {
+    "3gpp", "3gpp2", "avi", "mov", "mp4", "mp4v-es", "mpeg", "ogg",
+    "quicktime", "webm", "x-flv", "x-m4v", "x-matroska", "x-ms-wmv", "*",
+}
+AUDIO_SUBTYPES: Set[str] = {
+    "3gpp", "3gpp2", "aac", "amr", "amr-wb", "flac", "m4a", "mp3", "mp4",
+    "mpeg", "ogg", "opus", "vnd.qcelp", "wav", "webm", "x-aac", "x-m4a",
+    "x-mpeg", "x-wav", "*",
+}
+APPLICATION_SUBTYPES: Set[str] = {"pdf", "x-pdf"}
 
-# Extend upstream MIME subtype allowlists with common modern Android/MMS subtypes
-IMAGE_SUBTYPES = _BASE_IMAGE_SUBTYPES | {"jpg", "x-ms-bmp", "svg+xml"}
-VIDEO_SUBTYPES = _BASE_VIDEO_SUBTYPES | {
-    "3gpp2",
-    "mp4v-es",
-    "x-matroska",
-    "x-m4v",
-    "mov",
-    "*",
-}
-AUDIO_SUBTYPES = _BASE_AUDIO_SUBTYPES | {
-    "3gpp2",
-    "aac",
-    "amr-wb",
-    "m4a",
-    "mp3",
-    "x-m4a",
-    "x-wav",
-    "x-aac",
-    "x-mpeg",
-    "opus",
-    "vnd.qcelp",
-    "*",
-}
-APPLICATION_SUBTYPES = _BASE_APPLICATION_SUBTYPES | {"x-pdf"}
+MAX_MEDIA_FILENAME_LEN = 180
+MAX_MEDIA_FULLPATH_LEN = 240
+
+
+def _format_filename_timestamp_utc(ts_ms: int) -> str:
+    """Format epoch milliseconds in UTC as YYYYMMDD-HHMMSS for cross-platform filenames."""
+    if ts_ms <= 0:
+        return "00000000-000000"
+    try:
+        dt = datetime.datetime.fromtimestamp(ts_ms / 1000.0, tz=datetime.timezone.utc)
+        return dt.strftime("%Y%m%d-%H%M%S")
+    except (ValueError, OverflowError, OSError):
+        return "00000000-000000"
+
+
+def _fit_media_filename(directory: str, filename: str) -> str:
+    """Ensure a media filename respects Windows MAX_PATH and per-segment limits."""
+    full_path = os.path.join(directory, filename)
+    if len(filename) <= MAX_MEDIA_FILENAME_LEN and len(full_path) <= MAX_MEDIA_FULLPATH_LEN:
+        return filename
+    stem, ext = os.path.splitext(filename)
+    digest = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:10]
+    avail = max(12, min(MAX_MEDIA_FILENAME_LEN, MAX_MEDIA_FULLPATH_LEN - len(directory) - 1) - len(ext) - len(digest) - 1)
+    candidate = f"{stem[:avail]}_{digest}{ext}"
+    if len(os.path.join(directory, candidate)) > MAX_MEDIA_FULLPATH_LEN:
+        candidate = f"{digest}{ext}"
+    return candidate
+
+
+def _allocate_unique_path(directory: str, filename: str) -> str:
+    """Return a non-existing path inside directory by appending a numeric suffix on collision."""
+    stem, ext = os.path.splitext(filename)
+    candidate = os.path.join(directory, filename)
+    counter = 1
+    while os.path.exists(candidate):
+        candidate = os.path.join(directory, f"{stem}_{counter}{ext}")
+        counter += 1
+    return candidate
 
 SMS_TYPE_LABELS = {
     "1": "received",
@@ -503,16 +521,11 @@ def _save_media_part(
     elif sanitized_cl.endswith(".*"):
         sanitized_cl = sanitized_cl[:-1] + ext
 
-    # Follow upstream mms_media_extractor naming convention: YYYYMMDD-HHMMSS_<digits>_<cl>
-    try:
-        date_prefix = upstream_bridge.get_datetime_from_epoch_milliseconds(str(mms_date_ms))
-    except (ValueError, OverflowError, OSError):
-        date_prefix = "00000000-000000"
-
+    date_prefix = _format_filename_timestamp_utc(mms_date_ms)
     clean_phone = "".join(c for c in (mms_address or "") if c.isdigit())[:20] or "unknown"
     base_name = f"{date_prefix}_{clean_phone}_{sanitized_cl}"
-    target_filename = upstream_bridge.safe_filename(media_dir, base_name)
-    output_file_path = upstream_bridge.handle_duplicate_name(media_dir, target_filename)
+    target_filename = _fit_media_filename(media_dir, base_name)
+    output_file_path = _allocate_unique_path(media_dir, target_filename)
     final_filename = os.path.basename(output_file_path)
 
     with open(output_file_path, "wb") as out_f:
@@ -1220,7 +1233,7 @@ def extract_conversations_and_media(
     selected MMS media into <output_dir>/media/ (with on-the-fly MD5 deduplication)
     and generating per-conversation HTML/Markdown files linked to the extracted media.
     """
-    if output_format not in ("html", "md", "both"):
+    if output_format not in ("html", "md", "both", "none"):
         raise ValueError(f"Unsupported output_format: {output_format}")
 
     if os.path.exists(output_dir):

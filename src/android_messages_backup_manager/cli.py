@@ -10,7 +10,7 @@ import os
 import sys
 from typing import List, Optional
 
-from android_messages_backup_manager import __version__, upstream_bridge
+from android_messages_backup_manager import __version__
 from android_messages_backup_manager.db_builder import build_database
 from android_messages_backup_manager.extractor import extract_conversations_and_media
 from android_messages_backup_manager.organizer import organize_and_tag_archive
@@ -23,29 +23,7 @@ from android_messages_backup_manager.viewer_server import run_server
 def _cmd_extract(args: argparse.Namespace) -> int:
     input_path = os.path.abspath(args.input)
     output_dir = os.path.abspath(args.output)
-
-    if args.backup_type == "calls":
-        mod = upstream_bridge.require_upstream_module("call_log_generator", args.extractor_path)
-        mod.create_call_log(input_path)
-        return 0
-
-    if args.backup_type == "vcf":
-        mod = upstream_bridge.require_upstream_module("contacts_vcard_extractor", args.extractor_path)
-        mod.reconstruct_vcf_media(input_path, output_dir)
-        return 0
-
-    if args.media_only or args.backup_type == "sms":
-        mod = upstream_bridge.require_upstream_module("mms_media_extractor", args.extractor_path)
-        input_dir = os.path.dirname(input_path) if os.path.isfile(input_path) else input_path
-        mod.reconstruct_mms_media(
-            input_dir,
-            output_dir,
-            args.images,
-            args.videos,
-            args.audio,
-            args.pdfs,
-        )
-        return 0
+    output_format = "none" if args.media_only else args.format
 
     extract_conversations_and_media(
         input_path=input_path,
@@ -54,7 +32,7 @@ def _cmd_extract(args: argparse.Namespace) -> int:
         process_video=args.videos,
         process_audio=args.audio,
         process_pdf=args.pdfs,
-        output_format=args.format,
+        output_format=output_format,
         overwrite=args.overwrite,
     )
     return 0
@@ -210,20 +188,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("-i", "--input", required=True, help="Path to an SMS Backup & Restore XML file or directory")
     p_ext.add_argument("-o", "--output", required=True, help="Output directory for extracted files")
     p_ext.add_argument(
-        "-t",
-        "--backup-type",
-        choices=["messages", "sms", "calls", "vcf"],
-        default="messages",
-        help="Extraction mode: 'messages' (default, conversations + media), or upstream 'sms'/'calls'/'vcf'",
+        "--format",
+        choices=["html", "md", "both", "none"],
+        default="both",
+        help="Transcript format: html, md, both, or none for media-only (default: both)",
     )
-    p_ext.add_argument("--format", choices=["html", "md", "both"], default="both", help="Transcript format (default: both)")
     p_ext.add_argument("--overwrite", action="store_true", help="Allow writing into a non-empty output directory")
     p_ext.add_argument("--no-images", action="store_false", dest="images", help="Skip image attachments")
     p_ext.add_argument("--no-videos", action="store_false", dest="videos", help="Skip video attachments")
     p_ext.add_argument("--no-audio", action="store_false", dest="audio", help="Skip audio attachments")
     p_ext.add_argument("--no-pdfs", action="store_false", dest="pdfs", help="Skip PDF attachments")
-    p_ext.add_argument("--media-only", action="store_true", help="Delegate to upstream mms_media_extractor (media only)")
-    p_ext.add_argument("--extractor-path", default=None, help="Optional path to SMS-backup-and-restore-extractor checkout")
+    p_ext.add_argument("--media-only", action="store_true", help="Extract deduplicated MMS media only (skip HTML/MD transcripts)")
     p_ext.set_defaults(func=_cmd_extract)
 
     # build-db

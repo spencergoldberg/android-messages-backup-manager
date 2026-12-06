@@ -10,14 +10,14 @@ Built to handle multi-gigabyte XML backups in constant memory, deduplicate media
 
 ## Features
 
-- **Constant-Memory Streaming Extraction (`ambm extract`)**: Parses huge (7+ GB) XML backups in a single pass with `lxml.etree.iterparse`, merges SMS + MMS + group MMS (`~`-delimited) + Google Messages RCS groups (`@rcs.google.com`), deduplicates identical messages and MD5-identical media attachments, and generates static HTML + Markdown transcripts.
+- **Constant-Memory Streaming Extraction (`ambm extract`)**: Parses huge (7+ GB) XML backups in a single pass with `lxml.etree.iterparse`, merges SMS + MMS + group MMS (`~`-delimited) + Google Messages RCS groups (`@rcs.google.com`), deduplicates identical messages and MD5-identical media attachments, and generates static HTML + Markdown transcripts (or `--media-only`).
 - **SQLite FTS5 Search Database (`ambm build-db`)**: Indexes all conversations, messages, and attachments into a portable `messages.sqlite` database with full-text search.
 - **EXIF Preservation, Lossless Stamping & Smart Media Organization (`ambm organize`)**:
   - Preserves original camera EXIF capture dates and GPS coordinates untouched (no pixel re-encoding).
   - Losslessly populates missing EXIF timestamps on carrier-stripped MMS photos/videos from message timestamps so photo libraries (e.g., Google Photos) sort them on the right date.
   - Generates browser-compatible JPEG previews for `.heic`/`.heif` photos.
   - Sorts media into clean, Google Photos-ready folders:
-    - `1_People_and_Pets/` *(with optional local YOLOv8n detection)*
+    - `1_People_and_Pets/` *(with optional local YOLOv8n detection via `[ai]`)*
     - `2_Other_Photos/`
     - `3_Screenshots_and_Documents/`
     - `4_GIFs_Stickers_and_Memes/`
@@ -36,15 +36,12 @@ Built to handle multi-gigabyte XML backups in constant memory, deduplicate media
 
 ---
 
-## Dependencies & Upstream Projects
-
-This software depends on and builds directly upon two foundational projects:
+## Related Projects & Prerequisites
 
 1. **[SMS Backup & Restore (Android App)](https://play.google.com/store/apps/details?id=com.riteshsahu.SMSBackupRestore&hl=en_US&pli=1)** by SyncTech Pty Ltd
    - Prerequisite Android application used to export your phone's SMS, MMS, and RCS history into an XML backup file (`sms-*.xml`).
 2. **[SMS-backup-and-restore-extractor](https://github.com/raleighlittles/SMS-backup-and-restore-extractor)** by Raleigh Littles
-   - Included as a Git submodule at [`vendor/SMS-backup-and-restore-extractor`](vendor/SMS-backup-and-restore-extractor).
-   - Provides the original MMS media extraction conventions and powers the legacy `--media-only` (`-t sms`), call-log (`-t calls`), and vCard (`-t vcf`) extraction modes.
+   - Inspiration for this project's MMS media extraction workflow. No code from that repository is bundled here; if you also need call-log CSV generation or vCard media extraction, see that companion repository directly.
 
 ---
 
@@ -64,19 +61,16 @@ This software depends on and builds directly upon two foundational projects:
 - **Python 3.10 or newer**
   - **macOS**: `brew install python` or download from [python.org](https://www.python.org/downloads/)
   - **Windows**: Download from [python.org](https://www.python.org/downloads/) (check **"Add Python to PATH"**)
-- **Git** (to clone with the upstream submodule)
 - *(Optional)* **ExifTool** — recommended for stamping EXIF/CreateDate onto non-JPEG formats (`.heic`, `.png`, `.webp`, `.mp4`, `.3gp`). JPEGs are stamped losslessly via pure Python (`piexif`) even without ExifTool.
   - **macOS**: `brew install exiftool`
   - **Windows**: `winget install OliverBetz.ExifTool`
 
-### Clone the Repository (with Upstream Submodule)
+### Clone the Repository
 
 ```bash
-git clone --recurse-submodules https://github.com/spencergoldberg/android-messages-backup-manager.git
+git clone https://github.com/spencergoldberg/android-messages-backup-manager.git
 cd android-messages-backup-manager
 ```
-
-*(If you already cloned without `--recurse-submodules`, run `git submodule update --init --recursive`.)*
 
 ### Option A: One-Command Installer (Recommended)
 
@@ -84,7 +78,7 @@ cd android-messages-backup-manager
 
 ```bash
 ./scripts/install_mac.sh          # Core + EXIF/HEIC media support (recommended)
-# Or include local YOLOv8n AI People & Pets tagging:
+# Or include optional YOLOv8n AI People & Pets tagging (see AGPL-3.0 notice below):
 ./scripts/install_mac.sh --ai
 
 source .venv/bin/activate
@@ -94,7 +88,7 @@ source .venv/bin/activate
 
 ```powershell
 .\scripts\install_windows.ps1              # Core + EXIF/HEIC media support (recommended)
-# Or include local YOLOv8n AI People & Pets tagging:
+# Or include optional YOLOv8n AI People & Pets tagging (see AGPL-3.0 notice below):
 .\scripts\install_windows.ps1 -Profile ai
 
 .\.venv\Scripts\Activate.ps1
@@ -111,7 +105,7 @@ source .venv/bin/activate         # Windows PowerShell: .\.venv\Scripts\Activate
 # Choose one installation profile:
 pip install -e .                  # Core only (extraction, SQLite FTS5, viewer, packager)
 pip install -e ".[media]"         # + Pillow, pillow-heif (HEIC previews), piexif (JPEG EXIF)
-pip install -e ".[ai]"            # + YOLOv8n + ONNX Runtime for People & Pets photo tagging
+pip install -e ".[ai]"            # + Optional Ultralytics YOLOv8n People & Pets tagging (AGPL-3.0)
 ```
 
 ---
@@ -157,9 +151,7 @@ Pass `--skip-ai` if you don't want YOLOv8n People & Pets classification (or didn
 | Command | Purpose |
 | --- | --- |
 | `ambm extract -i <xml_or_dir> -o <extracted_dir>` | Stream XML into per-conversation HTML/MD + deduplicated `media/` |
-| `ambm extract -i <xml_or_dir> -o <out> --media-only` | Delegate directly to upstream `SMS-backup-and-restore-extractor` |
-| `ambm extract -i <calls_dir> -o <out> -t calls` | Generate call log via upstream `call_log_generator.py` |
-| `ambm extract -i <contacts.vcf> -o <out> -t vcf` | Extract vCard media via upstream `contacts_vcard_extractor.py` |
+| `ambm extract -i <xml_or_dir> -o <out> --media-only` | Extract deduplicated MMS media only (skip HTML/MD transcripts) |
 | `ambm build-db -d <extracted_dir>` | Build `messages.sqlite` with FTS5 full-text search index |
 | `ambm organize -i <extracted_dir> -o <archive_dir>` | Categorize media, preserve/stamp EXIF dates, generate HEIC previews, enrich DB |
 | `ambm verify -d <archive_dir> --html` | Verify zero broken links & write `Backup_Verification_Report.html` |
@@ -197,7 +189,12 @@ GitHub Actions automatically runs the full test suite on **macOS**, **Windows**,
 
 ## License & Attribution
 
-Licensed under the **Apache License, Version 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+This repository's source code is licensed under the **Apache License, Version 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-- Builds on [SMS-backup-and-restore-extractor](https://github.com/raleighlittles/SMS-backup-and-restore-extractor) by Raleigh Littles (included via Git submodule).
+### Optional Dependency Licensing Notice
+- **Core & `[media]` extras:** Use permissive dependencies (`lxml` BSD-3-Clause, `Pillow` MIT-CMU, `piexif` MIT, `tzdata` Apache-2.0, `pillow-heif` BSD-3-Clause whose prebuilt wheels bundle LGPL-3.0 `libheif`).
+- **Optional `[ai]` extra (`ultralytics` / YOLOv8n):** [`ultralytics`](https://github.com/ultralytics/ultralytics) is licensed under **GNU AGPL-3.0** (or an Ultralytics commercial license). It is strictly optional and not installed by default. Personal local use requires no extra steps; however, anyone redistributing or hosting a combined distribution with `[ai]` enabled must comply with AGPL-3.0 (or obtain a commercial license from Ultralytics).
+
+### Acknowledgments
+- Inspired by [SMS-backup-and-restore-extractor](https://github.com/raleighlittles/SMS-backup-and-restore-extractor) by Raleigh Littles.
 - Processes XML backups created by [SMS Backup & Restore](https://play.google.com/store/apps/details?id=com.riteshsahu.SMSBackupRestore&hl=en_US&pli=1) by SyncTech Pty Ltd.
